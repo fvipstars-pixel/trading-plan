@@ -50,33 +50,55 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
   </div>
   <div class="save"><span class="dot" id="saveDot"></span><span id="saveTxt">Загрузка…</span></div>
 </header>
-
+<nav class="nav" aria-label="Разделы"><button type="button" class="navb" data-v="fact">Факт</button><button type="button" class="navb" data-v="forecast">Прогноз</button><button type="button" class="navb" data-v="setup">Стратегия</button></nav>
 <style>
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
-.card .k{font-size:12.5px;color:var(--muted)}
-.card .v{font-size:24px;font-weight:600;letter-spacing:-.01em}
-.card .n{font-size:12.5px;color:var(--muted)}
-.card.fact{border-left:4px solid var(--accent)}
-.pos{color:var(--good)}.neg{color:var(--bad)}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
-.pill.up{background:var(--good-bg);color:var(--good)}
-.pill.down{background:var(--bad-bg);color:var(--bad)}
-.pill.ok{background:var(--warn-bg);color:var(--warn)}
-.pill.none{background:transparent;color:var(--muted);font-weight:400}
+.nav{display:flex;gap:6px}
+.navb{border:1px solid var(--line);background:var(--surface);padding:8px 18px;border-radius:8px;cursor:pointer;font-weight:600}
+.navb[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.view{display:flex;flex-direction:column;gap:20px}
+.view[hidden]{display:none}
+select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font:inherit;color:var(--ink);min-width:150px}
+.params label>select{min-width:170px}
 </style>
-<section aria-label="Итоги">
-  <div class="cards" id="cards"></div>
+<div class="view" data-view="fact">
+<section class="cards" id="cards" aria-label="Итоги"></section>
+<section class="panel" aria-label="Дни">
+  <h2>Дни: план и факт</h2>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="mhead" id="mhead"></div>
+  <div class="tw"><table id="dayTable"></table></div>
+  <div class="hint">Вноси в жёлтое поле чистый результат дня в рублях (с минусом, если убыток). Дельта = факт − план. Планы считаются от капитала в работе на начало месяца: после вывода он пересчитывается.</div>
 </section>
-
-<style>
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
-.panel h2{font-size:18px}
-.params{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
-.params label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
-.params input{width:130px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono)}
-.hint{font-size:12.5px;color:var(--muted)}
-</style>
+<section class="panel" aria-label="Отсечки">
+  <h2>Месячные отсечки</h2>
+  <div class="tw"><table id="cutTable"></table></div>
+  <div class="hint">В конце месяца: плановая прибыль минус НДФЛ даёт чистую прибыль; указанная доля выводится, остальное идёт в работу на следующий месяц.</div>
+</section>
+<section class="panel" aria-label="График">
+  <h2>Накопленная прибыль: план и факт</h2>
+  <div class="legend"><span><i style="background:var(--muted)"></i>План (нарастающим)</span><span><i style="background:var(--accent)"></i>Факт (нарастающим)</span></div>
+  <div class="chartbox"><svg id="chart" viewBox="0 0 900 300" width="100%" role="img" aria-label="График накопленной прибыли"></svg></div>
+  <div class="hint" id="chartHint"></div>
+</section>
+</div>
+<div class="view" data-view="forecast" hidden>
+<section class="cards" id="planCards" aria-label="План"></section>
+<section class="panel" aria-label="Прогноз">
+  <h2>Прогноз по стратегии</h2>
+  <div class="params">
+    <label>База прогноза<select id="fBase"><option value="plan">Стартовый капитал</option><option value="fact">Текущий капитал (факт)</option></select></label>
+    <label>Темп в день<select id="fRate"><option value="plan">Цель плана</option><option value="fact">Мой средний факт</option><option value="custom">Свой</option></select></label>
+    <label>Свой темп, % в день<input id="fCustom" inputmode="decimal"></label>
+    <label>Торговых дней в месяце<input id="fTdm" inputmode="decimal"></label>
+    <label>Потолок капитала в работе, ₽ (0 = без)<input id="fCap" inputmode="decimal"></label>
+    <label>Свой горизонт, мес.<input id="fCm" inputmode="numeric"></label>
+  </div>
+  <div class="hint" id="fcLine"></div>
+  <div class="tw"><table id="fcTable"></table></div>
+  <div class="hint">Прогноз считает сложный процент по месяцам: прибыль месяца минус НДФЛ, доля вывода уходит из оборота, остальное работает дальше. Это арифметика стратегии, а не обещание: капитал в сотни миллионов рублей физически нельзя крутить с плечом на российских акциях из-за ликвидности, поэтому для длинных горизонтов задай потолок капитала в работе: всё сверх него считается выведенным.</div>
+</section>
+</div>
+<div class="view" data-view="setup" hidden>
 <section class="panel" aria-label="Параметры">
   <h2>Стратегия</h2>
   <div class="params">
@@ -114,6 +136,41 @@ h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
     <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn" id="bkShow">Показать</button><button type="button" class="btn" id="bkLoad">Загрузить</button><span class="hint" id="bkMsg"></span></div>
   </details>
 </section>
+<section class="panel" aria-label="Допущения">
+  <h2>Допущения и налог</h2>
+  <div class="notes">
+    <div><b>Это идеальный сценарий.</b> План предполагает заданный прирост капитала каждый торговый день без просадок. Реальные результаты почти всегда сильно разбросаны, а на росте капитала быстро упираешься в ликвидность бумаг.</div>
+    <div><b>НДФЛ, не налог на прибыль.</b> Для физлица: до 31.12.2026 доход по ценным бумагам 13% до 2,4 млн ₽ и 15% свыше. С 01.01.2027 общая прогрессивная шкала: 13% до 2,4 млн, 15% до 5 млн, 18% до 20 млн, 20% до 50 млн, 22% выше. Расходы на комиссии и маржу уменьшают базу. Налог начисляется помесячно нарастающим итогом за год, это осторожная оценка: брокер реально удерживает налог по итогам года или при выводе.</div>
+    <div><b>Проверь</b> ставки и порядок удержания у брокера или бухгалтера. Список нерабочих дней биржи приблизительный.</div>
+  </div>
+</section>
+</div>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.card .k{font-size:12.5px;color:var(--muted)}
+.card .v{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.card .n{font-size:12.5px;color:var(--muted)}
+.card.fact{border-left:4px solid var(--accent)}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.pill.up{background:var(--good-bg);color:var(--good)}
+.pill.down{background:var(--bad-bg);color:var(--bad)}
+.pill.ok{background:var(--warn-bg);color:var(--warn)}
+.pill.none{background:transparent;color:var(--muted);font-weight:400}
+</style>
+
+
+<style>
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:18px}
+.params{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+.params label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.params input{width:130px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono)}
+.hint{font-size:12.5px;color:var(--muted)}
+</style>
+
 
 <style>
 details summary{cursor:pointer;font-weight:600;font-size:14px}
@@ -148,19 +205,9 @@ td input{width:120px;text-align:right;padding:5px 8px;border:1px solid var(--lin
 td.d.pos,td.d.neg{font-weight:500}
 tbody tr:last-child td{border-bottom:0}
 </style>
-<section class="panel" aria-label="Дни">
-  <h2>Дни: план и факт</h2>
-  <div class="tabs" id="tabs" role="tablist"></div>
-  <div class="mhead" id="mhead"></div>
-  <div class="tw"><table id="dayTable"></table></div>
-  <div class="hint">Вноси в жёлтое поле чистый результат дня в рублях (с минусом, если убыток). Дельта = факт − план. Планы считаются от капитала в работе на начало месяца: после вывода он пересчитывается.</div>
-</section>
 
-<section class="panel" aria-label="Отсечки">
-  <h2>Месячные отсечки</h2>
-  <div class="tw"><table id="cutTable"></table></div>
-  <div class="hint">В конце месяца: плановая прибыль минус НДФЛ даёт чистую прибыль; указанная доля выводится, остальное идёт в работу на следующий месяц.</div>
-</section>
+
+
 
 <style>
 .chartbox{width:100%;overflow-x:auto}
@@ -168,32 +215,20 @@ svg text{fill:var(--muted);font:11px var(--mono)}
 .legend{display:flex;gap:16px;font-size:13px;color:var(--muted)}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 </style>
-<section class="panel" aria-label="График">
-  <h2>Накопленная прибыль: план и факт</h2>
-  <div class="legend"><span><i style="background:var(--muted)"></i>План (нарастающим)</span><span><i style="background:var(--accent)"></i>Факт (нарастающим)</span></div>
-  <div class="chartbox"><svg id="chart" viewBox="0 0 900 300" width="100%" role="img" aria-label="График накопленной прибыли"></svg></div>
-  <div class="hint" id="chartHint"></div>
-</section>
+
 
 <style>
 .notes{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
 .notes b{color:var(--ink)}
 </style>
-<section class="panel" aria-label="Допущения">
-  <h2>Допущения и налог</h2>
-  <div class="notes">
-    <div><b>Это идеальный сценарий.</b> План предполагает заданный прирост капитала каждый торговый день без просадок. Реальные результаты почти всегда сильно разбросаны, а на росте капитала быстро упираешься в ликвидность бумаг.</div>
-    <div><b>НДФЛ, не налог на прибыль.</b> Для физлица: до 31.12.2026 доход по ценным бумагам 13% до 2,4 млн ₽ и 15% свыше. С 01.01.2027 общая прогрессивная шкала: 13% до 2,4 млн, 15% до 5 млн, 18% до 20 млн, 20% до 50 млн, 22% выше. Расходы на комиссии и маржу уменьшают базу. Налог начисляется помесячно нарастающим итогом за год, это осторожная оценка: брокер реально удерживает налог по итогам года или при выводе.</div>
-    <div><b>Проверь</b> ставки и порядок удержания у брокера или бухгалтера. Список нерабочих дней биржи приблизительный.</div>
-  </div>
-</section>
+
 </div>
 
 <script>
 (function(){
 "use strict";
 var HOL=["2026-12-31","2027-01-01","2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08","2027-02-22","2027-02-23","2027-03-08","2027-05-03","2027-05-10","2027-06-14","2027-11-04"];
-var DEF={cap:100000,g:2,share:50,tol:10,start:"2026-12-15",months:12,other:0,hol:HOL.join(", "),lev:3,rr:3,comm:0.04,mfee:175,mbase:200000,turns:1,mo:{}};
+var DEF={cap:100000,g:2,share:50,tol:10,start:"2026-12-15",months:12,other:0,hol:HOL.join(", "),lev:3,rr:3,comm:0.04,mfee:175,mbase:200000,turns:1,mo:{},tdm:21,fBase:"plan",fRate:"plan",fCustom:2,fCap:0,fCm:18};
 function defP(){return JSON.parse(JSON.stringify(DEF))}
 var BR=[[0,.13],[2400000,.15],[5000000,.18],[20000000,.20],[50000000,.22]];
 var MN=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
@@ -277,7 +312,7 @@ function render(){
 
 function setParamInputs(){
   var P=state.params;
-  [["pStart",P.start],["pMonths",P.months],["pCap",P.cap],["pG",P.g],["pShare",P.share],["pTol",P.tol],["pOther",P.other],["cLev",P.lev],["cRr",P.rr],["cComm",P.comm],["cMfee",P.mfee],["cMbase",P.mbase],["cTurns",P.turns],["pHol",P.hol]].forEach(function(a){var e=document.getElementById(a[0]);if(e&&document.activeElement!==e)e.value=String(a[1]).replace(".",",")});
+  [["pStart",P.start],["pMonths",P.months],["pCap",P.cap],["pG",P.g],["pShare",P.share],["pTol",P.tol],["pOther",P.other],["cLev",P.lev],["cRr",P.rr],["cComm",P.comm],["cMfee",P.mfee],["cMbase",P.mbase],["cTurns",P.turns],["pHol",P.hol],["fCustom",P.fCustom],["fTdm",P.tdm],["fCap",P.fCap],["fCm",P.fCm],["fBase",P.fBase],["fRate",P.fRate]].forEach(function(a){var e=document.getElementById(a[0]);if(e&&document.activeElement!==e)e.value=String(a[1]).replace(".",",")});
   var g=P.g/100,cp=2*(P.comm/100)*P.lev*P.turns+(P.lev-1)*(P.mfee/(P.mbase||1)),r=g/P.rr,W=g-cp,L=r+cp,be=W>0?L/(W+L):NaN;
   var items=[["Издержки в день, % капитала",nf2.format(cp*100)+"%"],["Съедают от цели",nf2.format(cp/g*100)+"%"],["Валовая цель в день",nf2.format((g+cp)*100)+"%"],["Риск на день (стоп), % капитала",nf2.format(r*100)+"%"],["Реальный выигрыш / проигрыш",nf2.format(W*100)+"% / "+nf2.format(L*100)+"%"],["Безубыточный винрейт",isNaN(be)?"цель не покрывает издержки":nf2.format(be*100)+"%"],["Стоп от цены бумаги",nf2.format(r/P.lev*100)+"%"],["Комиссия круга от цены",nf2.format(2*P.comm)+"%"]];
   document.getElementById("costOut").innerHTML=items.map(function(i){return '<div><span>'+i[0]+'</span><span class="num">'+i[1]+'</span></div>'}).join("");
@@ -368,16 +403,69 @@ function refresh(){
   drawChart();
 }
 
+function fm(x){var a=Math.abs(x);if(a>=1e12)return nf2.format(x/1e12)+" трлн";if(a>=1e9)return nf2.format(x/1e9)+" млрд";if(a>=1e6)return nf2.format(x/1e6)+" млн";return f0(x)}
+function lastFactKey(){var k=null;model.days.forEach(function(d){var v=state.facts[d.date];if(v!==undefined&&!isNaN(v))k=d.key});return k}
+function factStats(){
+  var n=0,sF=0,sP=0,pc=0,lastD=null,lastV=null;
+  model.days.forEach(function(d){var v=state.facts[d.date];if(v!==undefined&&!isNaN(v)){n++;sF+=v;sP+=d.plan;pc+=v/d.start;lastD=d;lastV=v}});
+  var lk=lastFactKey(),dep=0;
+  model.months.forEach(function(M){if(!lk||M.key<=lk)dep+=M.dep});
+  var wsum=0;Object.keys(state.wd).forEach(function(k){var x=state.wd[k];if(typeof x==="number"&&!isNaN(x))wsum+=x});
+  return {n:n,sF:sF,sP:sP,avg:n?pc/n:null,lastD:lastD,lastV:lastV,dep:dep,wsum:wsum,cap:state.params.cap+dep+sF-wsum};
+}
 function renderCards(nF,sF,sP){
-  var last=model.months[model.months.length-1];
-  var P=state.params;
+  var P=state.params,S=factStats();
   var dl=sF-sP, st=nF?status(dl,sP):"none";
   var h='';
-  h+='<div class="card"><span class="k">Капитал в работе через год (план)</span><span class="v num">'+f0(last.end)+' ₽</span><span class="n">старт '+f0(P.cap)+' ₽ (+ довнесено '+f0(sum("dep"))+' ₽)</span></div>';
-  h+='<div class="card"><span class="k">Выведено за год (план)</span><span class="v num">'+f0(last.wdc)+' ₽</span><span class="n">после НДФЛ, '+P.share+'% чистой прибыли</span></div>';
-  h+='<div class="card"><span class="k">Итого: в работе + выведено</span><span class="v num">'+f0(last.total)+' ₽</span><span class="n">'+nf2.format(last.total/(P.cap+sum("dep"))).replace(/ /g," ")+'× к старту · НДФЛ за год '+f0(sum("L"))+' ₽</span></div>';
-  h+='<div class="card fact"><span class="k">Факт против плана</span><span class="v num '+cls(dl)+'">'+(nF?sg(dl)+' ₽':'нет данных')+'</span><span class="n">'+(nF?('дней внесено: '+nF+' · факт '+f0(sF)+' ₽ · план '+f0(sP)+' ₽ · '+pill(st)):'внеси первый день в таблице')+'</span></div>';
+  h+='<div class="card fact"><span class="k">Капитал в работе сейчас (факт)</span><span class="v num">'+f0(S.cap)+' ₽</span><span class="n">старт '+f0(P.cap)+(S.dep?' + довнесено '+f0(S.dep):'')+' + прибыль '+sg(S.sF)+' − выведено '+f0(S.wsum)+'</span></div>';
+  h+='<div class="card"><span class="k">Прибыль за всё время (факт)</span><span class="v num '+cls(S.sF)+'">'+(nF?sg(S.sF)+' ₽':'нет данных')+'</span><span class="n">'+(nF?fp(S.sF/(P.cap+S.dep))+' к вложенному':'внеси первый день на вкладке «Факт»')+'</span></div>';
+  h+='<div class="card"><span class="k">Выведено (факт)</span><span class="v num">'+f0(S.wsum)+' ₽</span><span class="n">вноси в таблице отсечек, колонка «Выведено факт»</span></div>';
+  h+='<div class="card"><span class="k">Факт против плана</span><span class="v num '+cls(dl)+'">'+(nF?sg(dl)+' ₽':'нет данных')+'</span><span class="n">'+(nF?('дней внесено: '+nF+' · план за эти дни '+f0(sP)+' ₽ · '+pill(st)):'план за внесённые дни пока пуст')+'</span></div>';
+  h+='<div class="card"><span class="k">Средний результат в день</span><span class="v num '+(S.avg===null?'':cls(S.avg-P.g/100))+'">'+(S.avg===null?'нет данных':nf2.format(S.avg*100)+'%')+'</span><span class="n">цель плана '+String(P.g).replace(".",",")+'%'+(S.lastD?' · последний день '+dshow(S.lastD.date)+': '+sg(S.lastV,true)+' ₽':'')+'</span></div>';
   document.getElementById("cards").innerHTML=h;
+  // plan cards
+  var last=model.months[model.months.length-1];
+  var p='';
+  p+='<div class="card"><span class="k">Капитал в работе в конце плана</span><span class="v num">'+fm(last.end)+' ₽</span><span class="n">'+dshow(model.end)+' · старт '+f0(P.cap)+' ₽ (+ довнесение '+f0(sum("dep"))+' ₽)</span></div>';
+  p+='<div class="card"><span class="k">Выведено за срок плана</span><span class="v num">'+fm(last.wdc)+' ₽</span><span class="n">после НДФЛ, '+P.share+'% чистой прибыли</span></div>';
+  p+='<div class="card"><span class="k">Итого: в работе + выведено</span><span class="v num">'+fm(last.total)+' ₽</span><span class="n">'+nf2.format(last.total/(P.cap+sum("dep"))).replace(/\u00a0/g," ")+'× к вложенному · НДФЛ за срок '+fm(sum("L"))+' ₽</span></div>';
+  document.getElementById("planCards").innerHTML=p;
+  renderForecast(S);
+}
+
+function sim(base,g,n,months,share,cap,sy,sm){
+  var P=state.params,K=base,wdc=0,R=0,Sp=0,yp=null,out=[];
+  for(var k=1;k<=months;k++){
+    var mi=sm+k-1,year=sy+Math.floor(mi/12),mo=mi%12;
+    if(year!==yp){R=0;Sp=0}
+    var C=K*(Math.pow(1+g,n)-1);R+=C;var Sx=taxYear(year,R,P.other||0),L=Sx-Sp;Sp=Sx;
+    var Mn=C-L,G=share*Math.max(0,Mn);K+=Mn-G;
+    if(cap>0&&K>cap){G+=K-cap;K=cap}
+    wdc+=G;yp=year;
+    out.push({k:k,K:K,wdc:wdc,total:K+wdc,G:G,year:year,mo:mo});
+  }
+  return out;
+}
+function renderForecast(S){
+  var P=state.params,g=P.g/100,rateTxt;
+  if(P.fRate==="fact"&&S.avg!==null){g=S.avg;rateTxt="мой средний факт "+nf2.format(g*100)+"% в день"}
+  else if(P.fRate==="custom"){g=P.fCustom/100;rateTxt="свой темп "+nf2.format(P.fCustom)+"% в день"}
+  else{rateTxt="цель плана "+nf2.format(P.g)+"% в день"}
+  var base=P.fBase==="fact"&&S.n?S.cap:P.cap;
+  var bd=P.fBase==="fact"&&S.n?(S.lastD?S.lastD.date:todayStr()):P.start;
+  var sy=+bd.slice(0,4),sm=+bd.slice(5,7)-1;
+  var hs=[1,2,3,6,12,24,36,60];var cm=Math.round(P.fCm);if(cm>=1&&cm<=120&&hs.indexOf(cm)<0)hs.push(cm);hs.sort(function(a,b){return a-b});
+  var maxM=hs[hs.length-1];
+  var res=sim(base,g,Math.max(1,P.tdm),maxM,P.share/100,P.fCap,sy,sm);
+  document.getElementById("fcLine").textContent="База: "+f0(base)+" ₽ ("+(P.fBase==="fact"&&S.n?"текущий факт":"старт плана")+", отсчёт с "+dshow(bd)+"). Темп: "+rateTxt+", "+P.tdm+" торг. дн. в месяце, вывод "+P.share+"%"+(P.fCap>0?", потолок в работе "+f0(P.fCap)+" ₽":"")+". Налог в прогнозе считается с нуля в каждом календарном году.";
+  var h='<thead><tr><th>Горизонт</th><th>Дата</th><th>Капитал в работе, ₽</th><th>Выведено всего, ₽</th><th>Итого, ₽</th><th>Кратность</th><th>Вывод за последний месяц, ₽</th></tr></thead><tbody>';
+  hs.forEach(function(k){
+    var r=res[k-1],lab=k<12?k+" мес.":(k%12===0?(k/12)+" "+(k/12===1?"год":k/12<5?"года":"лет"):k+" мес.");
+    var dt=MS[r.mo]+" "+r.year;
+    h+='<tr'+(k===cm?' class="cut"':'')+'><td>'+lab+'</td><td class="num">'+dt+'</td><td class="num">'+fm(r.K)+'</td><td class="num">'+fm(r.wdc)+'</td><td class="num"><b>'+fm(r.total)+'</b></td><td class="num">'+(base>0?(r.total/base<100?nf2.format(r.total/base):fm(r.total/base)):"")+'×</td><td class="num">'+fm(r.G)+'</td></tr>';
+  });
+  h+='</tbody>';
+  document.getElementById("fcTable").innerHTML=h;
 }
 
 function drawChart(){
@@ -424,7 +512,15 @@ function applyLoaded(o){
 }
 function num(s){var x=parseFloat(String(s).replace(/\s/g,"").replace(",","."));return isNaN(x)?null:x}
 
+function showView(v){
+  if(["fact","forecast","setup"].indexOf(v)<0)v="fact";
+  [].forEach.call(document.querySelectorAll(".view"),function(e){e.hidden=e.getAttribute("data-view")!==v});
+  [].forEach.call(document.querySelectorAll(".navb"),function(b){b.setAttribute("aria-current",b.getAttribute("data-v")===v?"true":"false")});
+  try{if(location.hash!=="#"+v)history.replaceState(null,"","#"+v)}catch(e){}
+}
+window.addEventListener("hashchange",function(){showView(location.hash.slice(1))});
 document.addEventListener("click",function(e){
+  var nb=e.target.closest(".navb");if(nb){showView(nb.getAttribute("data-v"));return}
   var t=e.target.closest(".tab");if(t){selMonth=t.getAttribute("data-m");renderTabs();renderDays();refresh();return}
   if(e.target.id==="pReset"){state.params=defP();render();schedSave()}
 });
@@ -441,6 +537,8 @@ document.addEventListener("change",function(e){
   }
   else if(el.id==="pHol"){state.params.hol=el.value;setTimeout(render,0);schedSave()}
   else if(el.id==="pStart"){if(/^\d{4}-\d{2}-\d{2}$/.test(el.value)){state.params.start=el.value;selMonth=null;setTimeout(render,0);schedSave()}}
+  else if(el.id==="fBase"||el.id==="fRate"){state.params[el.id]=el.value;refresh();schedSave()}
+  else if(/^(fCustom|fTdm|fCap|fCm)$/.test(el.id)){var xf=num(el.value);if(xf===null||xf<0){setParamInputs();return}var mp={fCustom:["fCustom",0,20],fTdm:["tdm",1,23],fCap:["fCap",0,1e15],fCm:["fCm",1,120]}[el.id];state.params[mp[0]]=Math.min(Math.max(xf,mp[1]),mp[2]);refresh();schedSave()}
   else if(/^(pMonths|pCap|pG|pShare|pTol|pOther|cLev|cRr|cComm|cMfee|cMbase|cTurns)$/.test(el.id)){
     var P=state.params,x=num(el.value),id=el.id;
     if(x===null||x<0){setParamInputs();return}
@@ -461,7 +559,7 @@ document.addEventListener("keydown",function(e){
 });
 
 applyLoaded(lsLoad());
-render();
+render();showView(location.hash.slice(1));
 setSave(true,"Сохранено в браузере");
 try{
   if(window.claude&&claude.use){
