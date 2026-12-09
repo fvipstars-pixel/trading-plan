@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Трейдинг 2% в день</title>
+<meta name="claude:search" content="Личный трекер торгового плана на год по российским акциям: плановый доход 2% в день, ежемесячные отсечки с выводом половины чистой прибыли и НДФЛ. Вводишь фактический результат по дням, страница показывает дельту плюс или минус, процент к депозиту и статус плана. Похожа на таблицу Excel с карточками итогов и графиком.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: summary cards on top, month tabs, day table with plan/fact/delta, then cut-off table and chart. */
+:root{
+  --bg:#f4f6f5; --surface:#ffffff; --ink:#14201b; --muted:#5d6b64; --line:#dbe2de;
+  --accent:#0f6b52; --accent-soft:#dcefe8;
+  --good:#12803c; --good-bg:#dff3e5; --bad:#b42318; --bad-bg:#fbe3e0; --warn:#8a6100; --warn-bg:#fbf0cc;
+  --input:#fff8dc; --font:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1714; --surface:#16211d; --ink:#e6efeb; --muted:#93a39b; --line:#2a3a34;
+  --accent:#4cc9a1; --accent-soft:#1d3a30; --good:#5fd38a; --good-bg:#17382443; --bad:#ff8b7e; --bad-bg:#43211e; --warn:#e9c25a; --warn-bg:#3b3112; --input:#2c2a12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1714; --surface:#16211d; --ink:#e6efeb; --muted:#93a39b; --line:#2a3a34;
+  --accent:#4cc9a1; --accent-soft:#1d3a30; --good:#5fd38a; --good-bg:#173824; --bad:#ff8b7e; --bad-bg:#43211e; --warn:#e9c25a; --warn-bg:#3b3112; --input:#2c2a12; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font)}
+h1,h2{text-wrap:balance;margin:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
+h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:14px;max-width:62ch}
+.save{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--good)}
+</style>
+<div class="wrap">
+<header>
+  <div>
+    <h1 id="h1">Торговый план</h1>
+    <div class="sub" id="subline"></div>
+  </div>
+  <div class="save"><span class="dot" id="saveDot"></span><span id="saveTxt">Загрузка…</span></div>
+</header>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.card .k{font-size:12.5px;color:var(--muted)}
+.card .v{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.card .n{font-size:12.5px;color:var(--muted)}
+.card.fact{border-left:4px solid var(--accent)}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.pill.up{background:var(--good-bg);color:var(--good)}
+.pill.down{background:var(--bad-bg);color:var(--bad)}
+.pill.ok{background:var(--warn-bg);color:var(--warn)}
+.pill.none{background:transparent;color:var(--muted);font-weight:400}
+</style>
+<section aria-label="Итоги">
+  <div class="cards" id="cards"></div>
+</section>
+
+<style>
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:18px}
+.params{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+.params label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.params input{width:130px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono)}
+.hint{font-size:12.5px;color:var(--muted)}
+</style>
+<section class="panel" aria-label="Параметры">
+  <h2>Стратегия</h2>
+  <div class="params">
+    <label>Старт плана<input id="pStart" type="date"></label>
+    <label>Срок, мес.<input id="pMonths" inputmode="numeric"></label>
+    <label>Стартовый капитал, ₽<input id="pCap" inputmode="decimal"></label>
+    <label>Цель в день, %<input id="pG" inputmode="decimal"></label>
+    <label>Вывод чистой прибыли, %<input id="pShare" inputmode="decimal"></label>
+    <label>Допуск «в плане», ±%<input id="pTol" inputmode="decimal"></label>
+    <label>Др. доход для НДФЛ в год, ₽<input id="pOther" inputmode="decimal"></label>
+    <button id="pReset" type="button" class="btn">Сбросить</button>
+  </div>
+  <div class="hint">Меняешь старт, срок или цель, и всё пересчитывается: дни, отсечки, налог. Внесённые факты привязаны к датам и не теряются. Исключения по месяцам (другая цель, вывод, довнесение денег) вводятся в таблице «Месячные отсечки» ниже.</div>
+  <details>
+    <summary>Издержки и риск на сделку</summary>
+    <div class="params" style="margin-top:10px">
+      <label>Плечо, ×<input id="cLev" inputmode="decimal"></label>
+      <label>Стоп к цели (RR 1:N)<input id="cRr" inputmode="decimal"></label>
+      <label>Комиссия за сторону, %<input id="cComm" inputmode="decimal"></label>
+      <label>Маржа, ₽ в день<input id="cMfee" inputmode="decimal"></label>
+      <label>с заёмной суммы, ₽<input id="cMbase" inputmode="decimal"></label>
+      <label>Оборотов в день<input id="cTurns" inputmode="decimal"></label>
+    </div>
+    <div class="cost" id="costOut"></div>
+  </details>
+  <details>
+    <summary>Нерабочие дни биржи</summary>
+    <label class="hint" style="display:block;margin:10px 0 4px">Даты через запятую, формат ГГГГ-ММ-ДД. Сверь с календарём Мосбиржи.</label>
+    <textarea id="pHol" rows="3"></textarea>
+  </details>
+  <details>
+    <summary>Резервная копия данных</summary>
+    <div class="hint" style="margin:10px 0 6px">Данные хранятся в этом браузере. Чтобы перенести на другое устройство или сохранить копию, нажми «Показать», скопируй текст, а на другом устройстве вставь и нажми «Загрузить».</div>
+    <textarea id="bk" rows="4"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn" id="bkShow">Показать</button><button type="button" class="btn" id="bkLoad">Загрузить</button><span class="hint" id="bkMsg"></span></div>
+  </details>
+</section>
+
+<style>
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--mono);font-size:12.5px;color:var(--ink)}
+.cost{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin-top:12px}
+.cost div{display:flex;flex-direction:column}.cost span:first-child{font-size:12px;color:var(--muted)}
+td input.mo{width:76px;background:var(--bg)}
+</style>
+
+<style>
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.tab{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 12px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;min-width:84px}
+.tab small{color:var(--muted);font-size:11.5px}
+.tab[aria-selected="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.tab .tdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--line)}
+.tdot.up{background:var(--good)}.tdot.down{background:var(--bad)}.tdot.ok{background:var(--warn)}
+.btn{border:1px solid var(--line);background:var(--bg);padding:6px 12px;border-radius:6px;cursor:pointer}
+.mhead{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+.mhead .item{display:flex;flex-direction:column}
+.mhead .item span:first-child{font-size:12px;color:var(--muted)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--surface);font-weight:600;font-size:12.5px;color:var(--muted);z-index:1}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left}
+tr.total td{background:var(--accent-soft);font-weight:600;position:sticky;top:33px}
+tr.cut td{background:var(--warn-bg)}
+tr.today td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tr.cutnote td{background:var(--warn-bg);text-align:left;font-size:13px;color:var(--warn);white-space:normal}
+td input{width:120px;text-align:right;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--input);font-family:var(--mono)}
+td.d.pos,td.d.neg{font-weight:500}
+tbody tr:last-child td{border-bottom:0}
+</style>
+<section class="panel" aria-label="Дни">
+  <h2>Дни: план и факт</h2>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="mhead" id="mhead"></div>
+  <div class="tw"><table id="dayTable"></table></div>
+  <div class="hint">Вноси в жёлтое поле чистый результат дня в рублях (с минусом, если убыток). Дельта = факт − план. Планы считаются от капитала в работе на начало месяца: после вывода он пересчитывается.</div>
+</section>
+
+<section class="panel" aria-label="Отсечки">
+  <h2>Месячные отсечки</h2>
+  <div class="tw"><table id="cutTable"></table></div>
+  <div class="hint">В конце месяца: плановая прибыль минус НДФЛ даёт чистую прибыль; указанная доля выводится, остальное идёт в работу на следующий месяц.</div>
+</section>
+
+<style>
+.chartbox{width:100%;overflow-x:auto}
+svg text{fill:var(--muted);font:11px var(--mono)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+</style>
+<section class="panel" aria-label="График">
+  <h2>Накопленная прибыль: план и факт</h2>
+  <div class="legend"><span><i style="background:var(--muted)"></i>План (нарастающим)</span><span><i style="background:var(--accent)"></i>Факт (нарастающим)</span></div>
+  <div class="chartbox"><svg id="chart" viewBox="0 0 900 300" width="100%" role="img" aria-label="График накопленной прибыли"></svg></div>
+  <div class="hint" id="chartHint"></div>
+</section>
+
+<style>
+.notes{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.notes b{color:var(--ink)}
+</style>
+<section class="panel" aria-label="Допущения">
+  <h2>Допущения и налог</h2>
+  <div class="notes">
+    <div><b>Это идеальный сценарий.</b> План предполагает заданный прирост капитала каждый торговый день без просадок. Реальные результаты почти всегда сильно разбросаны, а на росте капитала быстро упираешься в ликвидность бумаг.</div>
+    <div><b>НДФЛ, не налог на прибыль.</b> Для физлица: до 31.12.2026 доход по ценным бумагам 13% до 2,4 млн ₽ и 15% свыше. С 01.01.2027 общая прогрессивная шкала: 13% до 2,4 млн, 15% до 5 млн, 18% до 20 млн, 20% до 50 млн, 22% выше. Расходы на комиссии и маржу уменьшают базу. Налог начисляется помесячно нарастающим итогом за год, это осторожная оценка: брокер реально удерживает налог по итогам года или при выводе.</div>
+    <div><b>Проверь</b> ставки и порядок удержания у брокера или бухгалтера. Список нерабочих дней биржи приблизительный.</div>
+  </div>
+</section>
+</div>
+
+<script>
+(function(){
+"use strict";
+var HOL=["2026-12-31","2027-01-01","2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08","2027-02-22","2027-02-23","2027-03-08","2027-05-03","2027-05-10","2027-06-14","2027-11-04"];
+var DEF={cap:100000,g:2,share:50,tol:10,start:"2026-12-15",months:12,other:0,hol:HOL.join(", "),lev:3,rr:3,comm:0.04,mfee:175,mbase:200000,turns:1,mo:{}};
+function defP(){return JSON.parse(JSON.stringify(DEF))}
+var BR=[[0,.13],[2400000,.15],[5000000,.18],[20000000,.20],[50000000,.22]];
+var MN=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+var MS=["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+
+var state={facts:{},wd:{},params:defP()};
+var selMonth=null, model=null;
+
+var nf0=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0});
+var nf2=new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+function f0(x){return nf0.format(Math.round(x)).replace(/ /g," ")}
+function f2(x){return nf2.format(x)}
+function sg(x,d){var s=(d?f2:f0)(Math.abs(x));return (x>0.0000001?"+":x<-0.0000001?"−":"")+s}
+function fp(x){return (x>0?"+":x<0?"−":"")+nf2.format(Math.abs(x)*100)+"%"}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function pd(s){var a=s.split("-");return Date.UTC(+a[0],+a[1]-1,+a[2])}
+function dstr(t){var d=new Date(t);return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0")}
+function dshow(s){var a=s.split("-");return a[2]+"."+a[1]+"."+a[0]}
+var DOW=["вс","пн","вт","ср","чт","пт","сб"];
+
+function tax5(x){var t=0;for(var i=0;i<BR.length;i++){var lo=BR[i][0],hi=i+1<BR.length?BR[i+1][0]:Infinity;if(x>lo)t+=(Math.min(x,hi)-lo)*BR[i][1]}return t}
+function taxYear(year,R,other){
+  if(year<2027){return Math.min(Math.max(R,0),2400000)*.13+Math.max(R-2400000,0)*.15}
+  return tax5(other+Math.max(R,0))-tax5(other);
+}
+
+function build(){
+  var P=state.params, g0=P.g/100, share0=P.share/100;
+  var hol={};String(P.hol||"").split(/[\s,;]+/).forEach(function(h){if(/^\d{4}-\d{2}-\d{2}$/.test(h))hol[h]=1});
+  var st=pd(P.start),sd=new Date(st);
+  var end=Date.UTC(sd.getUTCFullYear(),sd.getUTCMonth()+Math.max(1,Math.round(P.months)),sd.getUTCDate())-86400000;
+  var days=[],t=st;
+  while(t<=end){var d=new Date(t),w=d.getUTCDay(),s=dstr(t);if(w>0&&w<6&&!hol[s])days.push({date:s,dow:w});t+=86400000}
+  var byM={},order=[];
+  days.forEach(function(d,i){d.n=i+1;d.key=d.date.slice(0,7);if(!byM[d.key]){byM[d.key]={key:d.key,y:+d.key.slice(0,4),m:+d.key.slice(5)-1,days:[]};order.push(byM[d.key])}byM[d.key].days.push(d)});
+  var K=P.cap,Rprev=0,Sprev=0,yprev=null,wdc=0;
+  order.forEach(function(M){
+    var ov=P.mo[M.key]||{};
+    M.g=(ov.g!==undefined&&ov.g!==null)?ov.g/100:g0;
+    M.sh=(ov.share!==undefined&&ov.share!==null)?ov.share/100:share0;
+    M.dep=ov.dep||0;
+    K+=M.dep;
+    var n=M.days.length,g=M.g;
+    M.K=K;M.n=n;
+    M.C=K*(Math.pow(1+g,n)-1);
+    var same=(yprev===M.y);
+    M.R=(same?Rprev:0)+M.C;
+    M.S=taxYear(M.y,M.R,P.other||0);
+    M.L=M.S-(same?Sprev:0);
+    M.M=M.C-M.L;
+    M.G=M.sh*Math.max(0,M.M);
+    M.N=M.M-M.G;
+    M.end=K+M.N;
+    wdc+=M.G;M.wdc=wdc;M.total=M.end+wdc;
+    M.days.forEach(function(d,i){d.start=K*Math.pow(1+g,i);d.plan=d.start*g;d.last=(i===n-1)});
+    Rprev=M.R;Sprev=M.S;yprev=M.y;K=M.end;
+  });
+  var cp=0;days.forEach(function(d){cp+=d.plan;d.cumPlan=cp});
+  return {days:days,months:order,end:dstr(end)};
+}
+
+function status(delta,plan){var tol=state.params.tol/100;if(delta>tol*plan)return "up";if(delta<-tol*plan)return "down";return "ok"}
+var SL={up:"Впереди",ok:"В плане",down:"Отстаём",none:"нет данных"};
+function pill(s){return '<span class="pill '+s+'">'+SL[s]+'</span>'}
+function cls(x){return x>0.0000001?"pos":x<-0.0000001?"neg":""}
+
+function todayStr(){return dstr(Date.now())}
+
+function render(){
+  model=build();
+  var P=state.params;
+  var gs=String(P.g).replace(".",",");
+  document.getElementById("h1").textContent="План +"+gs+"% в день";
+  document.getElementById("subline").textContent="Старт "+dshow(P.start)+" с "+f0(P.cap)+" ₽, до "+dshow(model.end)+", "+model.days.length+" торговых дней, вывод "+P.share+"% чистой прибыли в конце каждого месяца.";
+  setParamInputs();
+  if(!selMonth||!model.months.some(function(m){return m.key===selMonth})){
+    var tk=todayStr().slice(0,7);selMonth=model.months.some(function(m){return m.key===tk})?tk:model.months[0].key;
+  }
+  renderTabs();renderDays();renderCuts();refresh();
+}
+
+function setParamInputs(){
+  var P=state.params;
+  [["pStart",P.start],["pMonths",P.months],["pCap",P.cap],["pG",P.g],["pShare",P.share],["pTol",P.tol],["pOther",P.other],["cLev",P.lev],["cRr",P.rr],["cComm",P.comm],["cMfee",P.mfee],["cMbase",P.mbase],["cTurns",P.turns],["pHol",P.hol]].forEach(function(a){var e=document.getElementById(a[0]);if(e&&document.activeElement!==e)e.value=String(a[1]).replace(".",",")});
+  var g=P.g/100,cp=2*(P.comm/100)*P.lev*P.turns+(P.lev-1)*(P.mfee/(P.mbase||1)),r=g/P.rr,W=g-cp,L=r+cp,be=W>0?L/(W+L):NaN;
+  var items=[["Издержки в день, % капитала",nf2.format(cp*100)+"%"],["Съедают от цели",nf2.format(cp/g*100)+"%"],["Валовая цель в день",nf2.format((g+cp)*100)+"%"],["Риск на день (стоп), % капитала",nf2.format(r*100)+"%"],["Реальный выигрыш / проигрыш",nf2.format(W*100)+"% / "+nf2.format(L*100)+"%"],["Безубыточный винрейт",isNaN(be)?"цель не покрывает издержки":nf2.format(be*100)+"%"],["Стоп от цены бумаги",nf2.format(r/P.lev*100)+"%"],["Комиссия круга от цены",nf2.format(2*P.comm)+"%"]];
+  document.getElementById("costOut").innerHTML=items.map(function(i){return '<div><span>'+i[0]+'</span><span class="num">'+i[1]+'</span></div>'}).join("");
+}
+
+function renderTabs(){
+  var h="";
+  model.months.forEach(function(M){
+    h+='<button class="tab" role="tab" id="tab-'+M.key+'" data-m="'+M.key+'" aria-selected="'+(M.key===selMonth)+'"><span><span class="tdot" id="td-'+M.key+'"></span>'+MN[M.m]+'</span><small>'+M.y+' · '+M.n+' дн.</small></button>';
+  });
+  document.getElementById("tabs").innerHTML=h;
+}
+
+function renderDays(){
+  var M=model.months.filter(function(m){return m.key===selMonth})[0];
+  var t=todayStr();
+  var h='<thead><tr><th>Дата</th><th>День №</th><th>Старт дня, ₽</th><th>План, ₽</th><th>Факт, ₽</th><th>Дельта, ₽</th><th>Нараст. дельта, ₽</th><th>% к депо</th><th class="l">Статус</th></tr></thead><tbody>';
+  h+='<tr class="total"><td>Итого за месяц</td><td></td><td></td><td class="num" id="mt-plan"></td><td class="num" id="mt-fact"></td><td class="num" id="mt-delta"></td><td></td><td class="num" id="mt-pct"></td><td class="l" id="mt-st"></td></tr>';
+  M.days.forEach(function(d){
+    var v=state.facts[d.date];
+    h+='<tr'+(d.last?' class="cut"':'')+(d.date===t?' class="today"':'')+'><td class="num">'+dshow(d.date)+' <span style="color:var(--muted)">'+DOW[d.dow]+'</span></td><td class="num">'+d.n+'</td><td class="num">'+f2(d.start)+'</td><td class="num">'+f2(d.plan)+'</td>'+
+    '<td><input class="fi" data-d="'+d.date+'" id="f-'+d.date+'" inputmode="decimal" aria-label="Факт '+dshow(d.date)+'" value="'+(v===undefined?"":String(v).replace(".",","))+'"></td>'+
+    '<td class="num d" id="dl-'+d.date+'"></td><td class="num d" id="cd-'+d.date+'"></td><td class="num" id="pc-'+d.date+'"></td><td class="l" id="st-'+d.date+'"></td></tr>';
+    if(d.last){h+='<tr class="cutnote"><td colspan="9">Отсечка '+dshow(d.date)+': вывод '+f0(M.G)+' ₽, в работу остаётся '+f0(M.N)+' ₽, НДФЛ за месяц '+f0(M.L)+' ₽, капитал на следующий месяц '+f0(M.end)+' ₽.</td></tr>'}
+  });
+  h+='</tbody>';
+  document.getElementById("dayTable").innerHTML=h;
+  var mh=document.getElementById("mhead");
+  mh.innerHTML='<div class="item"><span>Капитал на старте месяца</span><span class="num">'+f0(M.K)+' ₽</span></div>'+
+   '<div class="item"><span>Плановая прибыль месяца</span><span class="num">'+f0(M.C)+' ₽</span></div>'+
+   '<div class="item"><span>НДФЛ</span><span class="num">'+f0(M.L)+' ₽</span></div>'+
+   '<div class="item"><span>К выводу</span><span class="num">'+f0(M.G)+' ₽</span></div>'+
+   '<div class="item"><span>Капитал на конец</span><span class="num">'+f0(M.end)+' ₽</span></div>';
+}
+
+function renderCuts(){
+  var h='<thead><tr><th>Месяц</th><th>Дн.</th><th>Цель/день, %</th><th>Вывод, %</th><th>Довнесение, ₽</th><th>Старт, ₽</th><th>План прибыли, ₽</th><th>НДФЛ, ₽</th><th>Чистая, ₽</th><th>Вывод план, ₽</th><th>Остаётся, ₽</th><th>Конец месяца, ₽</th><th>Выведено нараст., ₽</th><th>Факт, ₽</th><th>План за внесённые, ₽</th><th>Дельта, ₽</th><th class="l">Статус</th><th>Выведено факт, ₽</th></tr></thead><tbody>';
+  model.months.forEach(function(M){
+    var w=state.wd[M.key];
+    var ov=state.params.mo[M.key]||{};
+    function mi(k,v,ph){return '<td><input class="mo" data-m="'+M.key+'" data-k="'+k+'" id="mo-'+k+'-'+M.key+'" inputmode="decimal" placeholder="'+ph+'" aria-label="'+k+' '+M.key+'" value="'+(v===undefined||v===null?"":String(v).replace(".",","))+'"></td>'}
+    h+='<tr><td>'+MN[M.m]+' '+M.y+'</td><td class="num">'+M.n+'</td>'+mi("g",ov.g,String(state.params.g).replace(".",","))+mi("share",ov.share,String(state.params.share))+mi("dep",ov.dep,"0")+'<td class="num">'+f0(M.K)+'</td><td class="num">'+f0(M.C)+'</td><td class="num">'+f0(M.L)+'</td><td class="num">'+f0(M.M)+'</td><td class="num"><b>'+f0(M.G)+'</b></td><td class="num">'+f0(M.N)+'</td><td class="num">'+f0(M.end)+'</td><td class="num">'+f0(M.wdc)+'</td>'+
+    '<td class="num" id="cf-'+M.key+'"></td><td class="num" id="cp-'+M.key+'"></td><td class="num d" id="cdl-'+M.key+'"></td><td class="l" id="cst-'+M.key+'"></td>'+
+    '<td><input class="wi" data-m="'+M.key+'" id="w-'+M.key+'" inputmode="decimal" aria-label="Выведено '+MN[M.m]+'" value="'+(w===undefined?"":String(w).replace(".",","))+'"></td></tr>';
+  });
+  var last=model.months[model.months.length-1];
+  h+='<tr class="total" style="position:static"><td>Итого</td><td class="num">'+model.days.length+'</td><td></td><td></td><td class="num">'+f0(sum("dep"))+'</td><td class="num">'+f0(state.params.cap)+'</td><td class="num">'+f0(sum("C"))+'</td><td class="num">'+f0(sum("L"))+'</td><td class="num">'+f0(sum("M"))+'</td><td class="num">'+f0(sum("G"))+'</td><td class="num">'+f0(sum("N"))+'</td><td class="num">'+f0(last.end)+'</td><td class="num">'+f0(last.wdc)+'</td><td class="num" id="cf-all"></td><td class="num" id="cp-all"></td><td class="num d" id="cdl-all"></td><td class="l" id="cst-all"></td><td class="num" id="cw-all"></td></tr></tbody>';
+  document.getElementById("cutTable").innerHTML=h;
+}
+function sum(k){return model.months.reduce(function(a,m){return a+m[k]},0)}
+
+function setCell(id,txt,c,html){var e=document.getElementById(id);if(!e)return;if(html)e.innerHTML=txt;else e.textContent=txt;if(c!==undefined){e.classList.remove("pos","neg");if(c)e.classList.add(c)}}
+
+function refresh(){
+  var cum=0,nF=0,sF=0,sP=0;
+  var mstat={};
+  model.months.forEach(function(M){mstat[M.key]={f:0,p:0,n:0}});
+  model.days.forEach(function(d){
+    var v=state.facts[d.date];
+    if(v===undefined||v===null||isNaN(v)){
+      setCell("dl-"+d.date,"",""),setCell("cd-"+d.date,"",""),setCell("pc-"+d.date,""),setCell("st-"+d.date,pill("none"),undefined,true);return;
+    }
+    var dl=v-d.plan;cum+=dl;nF++;sF+=v;sP+=d.plan;
+    var ms=mstat[d.key];ms.f+=v;ms.p+=d.plan;ms.n++;
+    setCell("dl-"+d.date,sg(dl,true),cls(dl));
+    setCell("cd-"+d.date,sg(cum,true),cls(cum));
+    setCell("pc-"+d.date,fp(v/d.start));
+    setCell("st-"+d.date,pill(status(dl,d.plan)),undefined,true);
+  });
+  var tp=0,tf=0,tn=0;
+  model.months.forEach(function(M){
+    var s=mstat[M.key];
+    if(s.n){var dl=s.f-s.p,st=status(dl,s.p);
+      setCell("cf-"+M.key,f0(s.f));setCell("cp-"+M.key,f0(s.p));setCell("cdl-"+M.key,sg(dl),cls(dl));setCell("cst-"+M.key,pill(st),undefined,true);
+      var td=document.getElementById("td-"+M.key);if(td)td.className="tdot "+st;
+    }else{setCell("cf-"+M.key,"");setCell("cp-"+M.key,"");setCell("cdl-"+M.key,"",""),setCell("cst-"+M.key,pill("none"),undefined,true);var td2=document.getElementById("td-"+M.key);if(td2)td2.className="tdot"}
+    tp+=s.p;tf+=s.f;tn+=s.n;
+  });
+  var wsum=0;Object.keys(state.wd).forEach(function(k){var x=state.wd[k];if(typeof x==="number"&&!isNaN(x))wsum+=x});
+  setCell("cw-all",wsum?f0(wsum):"");
+  if(tn){var dd=tf-tp;setCell("cf-all",f0(tf));setCell("cp-all",f0(tp));setCell("cdl-all",sg(dd),cls(dd));setCell("cst-all",pill(status(dd,tp)),undefined,true)}
+  else{setCell("cf-all","");setCell("cp-all","");setCell("cdl-all","",""),setCell("cst-all",pill("none"),undefined,true)}
+  // month total
+  var s=mstat[selMonth];
+  if(s&&s.n){var d2=s.f-s.p;setCell("mt-plan",f2(s.p));setCell("mt-fact",f2(s.f));setCell("mt-delta",sg(d2,true),cls(d2));var md=model.months.filter(function(m){return m.key===selMonth})[0];setCell("mt-pct",fp(s.f/md.K));setCell("mt-st",pill(status(d2,s.p)),undefined,true)}
+  else if(s){setCell("mt-plan","");setCell("mt-fact","");setCell("mt-delta","");setCell("mt-pct","");setCell("mt-st",pill("none"),undefined,true)}
+  renderCards(nF,sF,sP);
+  drawChart();
+}
+
+function renderCards(nF,sF,sP){
+  var last=model.months[model.months.length-1];
+  var P=state.params;
+  var dl=sF-sP, st=nF?status(dl,sP):"none";
+  var h='';
+  h+='<div class="card"><span class="k">Капитал в работе через год (план)</span><span class="v num">'+f0(last.end)+' ₽</span><span class="n">старт '+f0(P.cap)+' ₽ (+ довнесено '+f0(sum("dep"))+' ₽)</span></div>';
+  h+='<div class="card"><span class="k">Выведено за год (план)</span><span class="v num">'+f0(last.wdc)+' ₽</span><span class="n">после НДФЛ, '+P.share+'% чистой прибыли</span></div>';
+  h+='<div class="card"><span class="k">Итого: в работе + выведено</span><span class="v num">'+f0(last.total)+' ₽</span><span class="n">'+nf2.format(last.total/(P.cap+sum("dep"))).replace(/ /g," ")+'× к старту · НДФЛ за год '+f0(sum("L"))+' ₽</span></div>';
+  h+='<div class="card fact"><span class="k">Факт против плана</span><span class="v num '+cls(dl)+'">'+(nF?sg(dl)+' ₽':'нет данных')+'</span><span class="n">'+(nF?('дней внесено: '+nF+' · факт '+f0(sF)+' ₽ · план '+f0(sP)+' ₽ · '+pill(st)):'внеси первый день в таблице')+'</span></div>';
+  document.getElementById("cards").innerHTML=h;
+}
+
+function drawChart(){
+  var days=model.days,W=900,H=300,L=64,R=14,T=14,B=28;
+  var maxP=days[days.length-1].cumPlan,cumF=0,pts=[],minV=0,maxV=maxP;
+  days.forEach(function(d,i){var v=state.facts[d.date];if(v!==undefined&&!isNaN(v)){cumF+=v;pts.push([i,cumF]);if(cumF>maxV)maxV=cumF;if(cumF<minV)minV=cumF}});
+  var nice=function(x){var p=Math.pow(10,Math.floor(Math.log10(x||1)));var m=x/p;return (m<=1?1:m<=2?2:m<=5?5:10)*p};
+  var top=nice(maxV),lo=minV<0?-nice(-minV):0;
+  var X=function(i){return L+(W-L-R)*i/(days.length-1)},Y=function(v){return T+(H-T-B)*(1-(v-lo)/(top-lo))};
+  var s='';
+  for(var k=0;k<=4;k++){var v=lo+(top-lo)*k/4,y=Y(v);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end">'+(Math.abs(v)>=1e6?(v/1e6).toFixed(1).replace(".",",")+" млн":f0(v/1000)+" тыс")+'</text>'}
+  var seen={};
+  days.forEach(function(d,i){if(!seen[d.key]){seen[d.key]=1;if(i>0&&(d.key.slice(5)==="01"||d.key.slice(5)==="04"||d.key.slice(5)==="07"||d.key.slice(5)==="10")){s+='<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">'+MS[+d.key.slice(5)-1]+" "+d.key.slice(2,4)+'</text>'}}});
+  var pp=days.map(function(d,i){return (i?"L":"M")+X(i).toFixed(1)+" "+Y(d.cumPlan).toFixed(1)}).join(" ");
+  s+='<path d="'+pp+'" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4"/>';
+  if(pts.length){
+    var fp2=pts.map(function(p,i){return (i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)}).join(" ");
+    s+='<path d="'+fp2+'" fill="none" stroke="var(--accent)" stroke-width="2.5"/>';
+    var lp=pts[pts.length-1];s+='<circle cx="'+X(lp[0])+'" cy="'+Y(lp[1])+'" r="4.5" fill="var(--accent)"/>';
+  }
+  s+='<text x="'+(W-R)+'" y="'+(Y(maxP)-6)+'" text-anchor="end">план '+f0(maxP)+' ₽</text>';
+  document.getElementById("chart").innerHTML=s;
+  document.getElementById("chartHint").textContent=pts.length?"Факт нарастающим: "+f0(cumF)+" ₽ за "+pts.length+" дн.":"Линия факта появится, когда ты внесёшь первый день. План на графике без вычета налога и вывода.";
+}
+
+/* persistence */
+var dbDoc=null,saveTimer=null;
+function setSave(ok,txt){document.getElementById("saveDot").className="dot"+(ok?" ok":"");document.getElementById("saveTxt").textContent=txt}
+function lsSave(){try{localStorage.setItem("trade2027",JSON.stringify(state))}catch(e){}}
+function lsLoad(){try{var r=localStorage.getItem("trade2027");return r?JSON.parse(r):null}catch(e){return null}}
+function schedSave(){
+  lsSave();setSave(false,"Сохраняю…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(function(){
+    if(dbDoc){dbDoc.set(JSON.parse(JSON.stringify(state))).then(function(){setSave(true,"Сохранено")}).catch(function(){setSave(true,"Сохранено в браузере")})}
+    else setSave(true,"Сохранено в браузере");
+  },700);
+}
+function applyLoaded(o){
+  if(!o)return;
+  if(o.facts)state.facts=o.facts;
+  if(o.wd)state.wd=o.wd;
+  if(o.params){state.params=Object.assign(defP(),o.params);if(!state.params.mo)state.params.mo={}}
+}
+function num(s){var x=parseFloat(String(s).replace(/\s/g,"").replace(",","."));return isNaN(x)?null:x}
+
+document.addEventListener("click",function(e){
+  var t=e.target.closest(".tab");if(t){selMonth=t.getAttribute("data-m");renderTabs();renderDays();refresh();return}
+  if(e.target.id==="pReset"){state.params=defP();render();schedSave()}
+});
+document.addEventListener("change",function(e){
+  var el=e.target;
+  if(el.classList.contains("fi")){var v=num(el.value),d=el.getAttribute("data-d");if(v===null)delete state.facts[d];else state.facts[d]=v;refresh();schedSave()}
+  else if(el.classList.contains("wi")){var v2=num(el.value),m=el.getAttribute("data-m");if(v2===null)delete state.wd[m];else state.wd[m]=v2;refresh();schedSave()}
+  else if(el.classList.contains("mo")){
+    var mk=el.getAttribute("data-m"),k=el.getAttribute("data-k"),x2=num(el.value);
+    var o=state.params.mo[mk]||(state.params.mo[mk]={});
+    if(x2===null)delete o[k];else o[k]=x2;
+    if(!Object.keys(o).length)delete state.params.mo[mk];
+    setTimeout(render,0);schedSave();
+  }
+  else if(el.id==="pHol"){state.params.hol=el.value;setTimeout(render,0);schedSave()}
+  else if(el.id==="pStart"){if(/^\d{4}-\d{2}-\d{2}$/.test(el.value)){state.params.start=el.value;selMonth=null;setTimeout(render,0);schedSave()}}
+  else if(/^(pMonths|pCap|pG|pShare|pTol|pOther|cLev|cRr|cComm|cMfee|cMbase|cTurns)$/.test(el.id)){
+    var P=state.params,x=num(el.value),id=el.id;
+    if(x===null||x<0){setParamInputs();return}
+    var map={pMonths:["months",1,60],pCap:["cap",1,1e12],pG:["g",0,20],pShare:["share",0,100],pTol:["tol",0,1000],pOther:["other",0,1e12],cLev:["lev",1,10],cRr:["rr",0.1,100],cComm:["comm",0,5],cMfee:["mfee",0,1e9],cMbase:["mbase",1,1e12],cTurns:["turns",0,50]};
+    var m2=map[id];P[m2[0]]=Math.min(Math.max(x,m2[1]),m2[2]);
+    setTimeout(render,0);schedSave();
+  }
+});
+document.addEventListener("click",function(e){
+  if(e.target.id==="bkShow"){document.getElementById("bk").value=JSON.stringify(state);document.getElementById("bkMsg").textContent="Скопируй текст выше"}
+  if(e.target.id==="bkLoad"){try{var o=JSON.parse(document.getElementById("bk").value);if(!o||typeof o!=="object")throw 0;state={facts:{},wd:{},params:defP()};applyLoaded(o);selMonth=null;render();schedSave();document.getElementById("bkMsg").textContent="Загружено"}catch(err){document.getElementById("bkMsg").textContent="Не удалось прочитать текст"}}
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Enter"&&e.target.classList.contains("fi")){
+    e.preventDefault();e.target.blur();
+    var all=[].slice.call(document.querySelectorAll(".fi")),i=all.indexOf(e.target);if(all[i+1])all[i+1].focus();
+  }
+});
+
+applyLoaded(lsLoad());
+render();
+setSave(true,"Сохранено в браузере");
+try{
+  if(window.claude&&claude.use){
+    Promise.all([claude.use("db"),claude.use("user")]).then(function(r){
+      var db=r[0],user=r[1];if(!db||!user)return null;
+      return user.id().then(function(id){return db.collection("data/users/"+id).doc("tracker")});
+    }).then(function(doc){
+      if(!doc)return;
+      return doc.get().then(function(snap){
+        dbDoc=doc;
+        if(snap.exists){applyLoaded(snap.data());render();lsSave()}
+        else if(Object.keys(state.facts).length||Object.keys(state.wd).length){schedSave()}
+        setSave(true,"Сохранено в облаке");
+      });
+    }).catch(function(){});
+  }
+}catch(e){}
+})();
+</script>
+</body>
+</html>
