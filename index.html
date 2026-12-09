@@ -450,7 +450,7 @@ function renderDays(){
     h+='<tr'+(d.last?' class="cut"':'')+(d.date===t?' class="today"':'')+'><td class="num">'+dshow(d.date)+' <span style="color:var(--muted)">'+DOW[d.dow]+'</span></td><td class="num">'+d.n+'</td><td class="num">'+f2(d.start)+'</td><td class="num">'+f2(d.plan)+'</td>'+
     '<td><input class="fi" data-d="'+d.date+'" id="f-'+d.date+'" inputmode="decimal" aria-label="Факт '+dshow(d.date)+'" value="'+(v===undefined?"":String(v).replace(".",","))+'"></td>'+
     '<td class="num d" id="dl-'+d.date+'"></td><td class="num d" id="cd-'+d.date+'"></td><td class="num" id="pc-'+d.date+'"></td><td class="l" id="st-'+d.date+'"></td></tr>';
-    if(d.last){h+='<tr class="cutnote"><td colspan="9">Отсечка '+dshow(d.date)+': вывод '+f0(M.G)+' ₽, в работу остаётся '+f0(M.N)+' ₽, НДФЛ за месяц '+f0(M.L)+' ₽, капитал на следующий месяц '+f0(M.end)+' ₽.</td></tr>'}
+    if(d.last){h+='<tr class="cutnote"><td colspan="9">Отсечка '+dshow(d.date)+': вывод '+f0(M.G)+' ₽, в работу остаётся '+f0(M.N)+' ₽, НДФЛ за месяц '+f0(M.L)+' ₽, капитал на следующий месяц '+f0(M.end)+' ₽ (это расчёт по плану).<span id="cnf" style="display:block;font-weight:600"></span></td></tr>'}
   });
   h+='</tbody>';
   document.getElementById("dayTable").innerHTML=h;
@@ -459,21 +459,23 @@ function renderDays(){
    '<div class="item"><span>Плановая прибыль месяца</span><span class="num">'+f0(M.C)+' ₽</span></div>'+
    '<div class="item"><span>НДФЛ</span><span class="num">'+f0(M.L)+' ₽</span></div>'+
    '<div class="item"><span>К выводу</span><span class="num">'+f0(M.G)+' ₽</span></div>'+
-   '<div class="item"><span>Капитал на конец</span><span class="num">'+f0(M.end)+' ₽</span></div>';
+   '<div class="item"><span>Капитал на конец</span><span class="num">'+f0(M.end)+' ₽</span></div>'+
+   '<div class="item"><span>НДФЛ по факту</span><span class="num" id="mh-ft">нет данных</span></div>'+
+   '<div class="item"><span>К выводу по факту</span><span class="num" id="mh-fg">нет данных</span></div>';
 }
 
 function renderCuts(){
-  var h='<thead><tr><th>Месяц</th><th>Дн.</th><th>Цель/день, %</th><th>Вывод, %</th><th>Довнесение, ₽</th><th>Старт, ₽</th><th>План прибыли, ₽</th><th>НДФЛ, ₽</th><th>Чистая, ₽</th><th>Вывод план, ₽</th><th>Остаётся, ₽</th><th>Конец месяца, ₽</th><th>Выведено нараст., ₽</th><th>Факт, ₽</th><th>План за внесённые, ₽</th><th>Дельта, ₽</th><th class="l">Статус</th><th>Выведено факт, ₽</th></tr></thead><tbody>';
+  var h='<thead><tr><th>Месяц</th><th>Дн.</th><th>Цель/день, %</th><th>Вывод, %</th><th>Довнесение, ₽</th><th>Старт, ₽</th><th>План прибыли, ₽</th><th>НДФЛ, ₽</th><th>Чистая, ₽</th><th>Вывод план, ₽</th><th>Остаётся, ₽</th><th>Конец месяца, ₽</th><th>Выведено нараст., ₽</th><th>Факт, ₽</th><th>План за внесённые, ₽</th><th>Дельта, ₽</th><th class="l">Статус</th><th>НДФЛ по факту, ₽</th><th>К выводу по факту, ₽</th><th>Выведено факт, ₽</th></tr></thead><tbody>';
   model.months.forEach(function(M){
     var w=state.wd[M.key];
     var ov=state.params.mo[M.key]||{};
     function mi(k,v,ph){return '<td><input class="mo" data-m="'+M.key+'" data-k="'+k+'" id="mo-'+k+'-'+M.key+'" inputmode="decimal" placeholder="'+ph+'" aria-label="'+k+' '+M.key+'" value="'+(v===undefined||v===null?"":String(v).replace(".",","))+'"></td>'}
     h+='<tr><td>'+MN[M.m]+' '+M.y+'</td><td class="num">'+M.n+'</td>'+mi("g",ov.g,String(state.params.g).replace(".",","))+mi("share",ov.share,String(state.params.share))+mi("dep",ov.dep,"0")+'<td class="num">'+f0(M.K)+'</td><td class="num">'+f0(M.C)+'</td><td class="num">'+f0(M.L)+'</td><td class="num">'+f0(M.M)+'</td><td class="num"><b>'+f0(M.G)+'</b></td><td class="num">'+f0(M.N)+'</td><td class="num">'+f0(M.end)+'</td><td class="num">'+f0(M.wdc)+'</td>'+
-    '<td class="num" id="cf-'+M.key+'"></td><td class="num" id="cp-'+M.key+'"></td><td class="num d" id="cdl-'+M.key+'"></td><td class="l" id="cst-'+M.key+'"></td>'+
+    '<td class="num" id="cf-'+M.key+'"></td><td class="num" id="cp-'+M.key+'"></td><td class="num d" id="cdl-'+M.key+'"></td><td class="l" id="cst-'+M.key+'"></td><td class="num" id="cft-'+M.key+'"></td><td class="num" id="cfg-'+M.key+'"><b></b></td>'+
     '<td><input class="wi" data-m="'+M.key+'" id="w-'+M.key+'" inputmode="decimal" aria-label="Выведено '+MN[M.m]+'" value="'+(w===undefined?"":String(w).replace(".",","))+'"></td></tr>';
   });
   var last=model.months[model.months.length-1];
-  h+='<tr class="total" style="position:static"><td>Итого</td><td class="num">'+model.days.length+'</td><td></td><td></td><td class="num">'+f0(sum("dep"))+'</td><td class="num">'+f0(state.params.cap)+'</td><td class="num">'+f0(sum("C"))+'</td><td class="num">'+f0(sum("L"))+'</td><td class="num">'+f0(sum("M"))+'</td><td class="num">'+f0(sum("G"))+'</td><td class="num">'+f0(sum("N"))+'</td><td class="num">'+f0(last.end)+'</td><td class="num">'+f0(last.wdc)+'</td><td class="num" id="cf-all"></td><td class="num" id="cp-all"></td><td class="num d" id="cdl-all"></td><td class="l" id="cst-all"></td><td class="num" id="cw-all"></td></tr></tbody>';
+  h+='<tr class="total" style="position:static"><td>Итого</td><td class="num">'+model.days.length+'</td><td></td><td></td><td class="num">'+f0(sum("dep"))+'</td><td class="num">'+f0(state.params.cap)+'</td><td class="num">'+f0(sum("C"))+'</td><td class="num">'+f0(sum("L"))+'</td><td class="num">'+f0(sum("M"))+'</td><td class="num">'+f0(sum("G"))+'</td><td class="num">'+f0(sum("N"))+'</td><td class="num">'+f0(last.end)+'</td><td class="num">'+f0(last.wdc)+'</td><td class="num" id="cf-all"></td><td class="num" id="cp-all"></td><td class="num d" id="cdl-all"></td><td class="l" id="cst-all"></td><td class="num" id="cft-all"></td><td class="num" id="cfg-all"></td><td class="num" id="cw-all"></td></tr></tbody>';
   document.getElementById("cutTable").innerHTML=h;
 }
 function sum(k){return model.months.reduce(function(a,m){return a+m[k]},0)}
@@ -518,6 +520,27 @@ function refresh(){
   var s=mstat[selMonth];
   if(s&&s.n){var d2=s.f-s.p;setCell("mt-plan",f2(s.p));setCell("mt-fact",f2(s.f));setCell("mt-delta",sg(d2,true),cls(d2));var md=model.months.filter(function(m){return m.key===selMonth})[0];setCell("mt-pct",fp(s.f/md.K));setCell("mt-st",pill(status(d2,s.p)),undefined,true)}
   else if(s){setCell("mt-plan","");setCell("mt-fact","");setCell("mt-delta","");setCell("mt-pct","");setCell("mt-st",pill("none"),undefined,true)}
+  // fact-based cut-offs
+  (function(){
+    var P=state.params,Rf=0,Sp=0,yp=null,res={};
+    model.months.forEach(function(M){
+      var c=0,n=0;M.days.forEach(function(d){var v=F(d.date);if(v!==undefined){c+=v;n++}});
+      if(M.y!==yp){Rf=0;Sp=0}
+      Rf+=c;var S2=taxYear(M.y,Rf,P.other||0),L=S2-Sp;Sp=S2;yp=M.y;
+      var Mn=c-L,G=M.sh*Math.max(0,Mn);
+      res[M.key]={n:n,c:c,L:L,M:Mn,G:G};
+    });
+    var tL=0,tG=0,any=false;
+    model.months.forEach(function(M){
+      var r=res[M.key];
+      if(r.n){any=true;tL+=r.L;tG+=r.G;setCell("cft-"+M.key,f0(r.L));setCell("cfg-"+M.key,"<b>"+f0(r.G)+"</b>",undefined,true)}
+      else{setCell("cft-"+M.key,"");setCell("cfg-"+M.key,"")}
+    });
+    setCell("cft-all",any?f0(tL):"");setCell("cfg-all",any?"<b>"+f0(tG)+"</b>":"",undefined,true);
+    var r2=res[selMonth];
+    if(r2&&r2.n){setCell("mh-ft",f0(r2.L)+" ₽");setCell("mh-fg",f0(r2.G)+" ₽");var cn=document.getElementById("cnf");if(cn)cn.textContent="По факту: прибыль "+f0(r2.c)+" ₽, НДФЛ "+f0(r2.L)+" ₽, чистая "+f0(r2.M)+" ₽, к выводу "+f0(r2.G)+" ₽ ("+state.params.share+"%).";}
+    else{setCell("mh-ft","нет данных");setCell("mh-fg","нет данных");var cn2=document.getElementById("cnf");if(cn2)cn2.textContent=""}
+  })();
   renderCards(nF,sF,sP);
   drawChart();
 }
