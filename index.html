@@ -106,7 +106,7 @@ select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background
     <label>или соотношение 1 : N<input id="spRR" inputmode="decimal" placeholder="например 3"></label>
   </div>
   <div class="cost" id="spOut"></div>
-  <div class="hint" id="spHint">Введи цену входа, сумму и сколько процентов от неё готов потерять: сайт покажет цену стопа. Чтобы увидеть тейк, задай желаемую прибыль в процентах или соотношение 1 : N. Комиссия за обе стороны уже учтена: убыток и прибыль получаются чистыми.</div>
+  <div class="hint" id="spHint">Введи цену входа, сумму и сколько процентов от неё готов потерять: сайт покажет цену стопа. Чтобы увидеть тейк, задай желаемую прибыль в процентах или соотношение 1 : N. Комиссии не учитываются.</div>
   <div><button type="button" class="btn" id="spApply">Подставить в калькулятор ниже</button></div>
 </section>
 <section class="panel" aria-label="Калькулятор позиции">
@@ -115,21 +115,13 @@ select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background
     <label>Направление<select id="kSide"><option value="L">Лонг</option><option value="S">Шорт</option></select></label>
     <label>Цена входа, ₽<input id="kEntry" inputmode="decimal"></label>
     <label>Цена стопа, ₽<input id="kStop" inputmode="decimal"></label>
-    <label>Цена продажи (цель), ₽<input id="kTarget" inputmode="decimal"></label>
-    <label>Кол-во, шт. (пусто = подобрать)<input id="kQty" inputmode="decimal"></label>
+    <label>Цена продажи (тейк), ₽<input id="kTarget" inputmode="decimal"></label>
+    <label>Сумма сделки, ₽<input id="kAmt" inputmode="decimal"></label>
+    <label>Размер лота, шт.<input id="kLot" inputmode="decimal" placeholder="1"></label>
+    <label>Кол-во, шт. (пусто = на всю сумму)<input id="kQty" inputmode="decimal"></label>
   </div>
-  <details open>
-    <summary>Ограничения и ставки</summary>
-    <div class="params" style="margin-top:10px">
-      <label>Капитал, ₽ (пусто = факт)<input id="kCap" inputmode="decimal"></label>
-      <label>Макс. риск на сделку, % ВСЕГО капитала<input id="kRisk" inputmode="decimal" placeholder="без ограничения"></label>
-      <label>Плечо, ×<input id="kLev" inputmode="decimal"></label>
-      <label>Комиссия за сторону, %<input id="kComm" inputmode="decimal"></label>
-      <label>Мой винрейт, % (пусто = из журнала)<input id="kWin" inputmode="decimal"></label>
-    </div>
-  </details>
   <div class="cost" id="kOut"></div>
-  <div class="hint" id="kHint">Введи цену входа и стопа, для расчёта прибыли добавь цену продажи. Если количество не указано, подберу его по дневному лимиту, плечу и (если задан) риску на сделку.</div>
+  <div class="hint" id="kHint">Введи цену входа, стопа и тейка. Количество считается на всю сумму сделки, как в TradingView; если задашь своё количество, сумма пересчитается.</div>
   <div><button type="button" class="btn" id="kToJ">Перенести в журнал сделок</button></div>
 </section>
 <section class="panel" aria-label="Новая сделка">
@@ -695,7 +687,7 @@ function saveTrade(){
 var spLast=null;
 function calcSp(){
   var P=state.params,S=factStats(),out=document.getElementById("spOut"),hint=document.getElementById("spHint");spLast=null;
-  var side=document.getElementById("spSide").value,e=tVal("spEntry"),amt=tVal("spAmt"),lp=tVal("spLoss"),pp=tVal("spProf"),rr=tVal("spRR"),c=P.comm/100;
+  var side=document.getElementById("spSide").value,e=tVal("spEntry"),amt=tVal("spAmt"),lp=tVal("spLoss"),pp=tVal("spProf"),rr=tVal("spRR"),c=0;
   function card(k,v){return '<div><span>'+k+'</span><span class="num">'+v+'</span></div>'}
   if(!e||!amt||!lp){out.innerHTML="";return}
   var q=Math.floor(amt/e);
@@ -711,57 +703,45 @@ function calcSp(){
     t=side==="L"?(Wq+e*(1+c))/(1-c):(e*(1-c)-Wq)/(1+c);
     if(t>0){t=side==="L"?Math.ceil(t*100-1e-9)/100:Math.floor(t*100+1e-9)/100;prof=q*(Math.abs(t-e)-c*(e+t))}else t=null;
   }
-  var h=[card("Количество, шт.","<b>"+q+"</b> (остаток суммы "+f0(amt-pos)+" ₽)"),card("Позиция, ₽",f0(pos)+" ("+nf2.format(S.cap>0?pos/S.cap:0)+"× капитала)"),
+  var h=[card("Количество, шт.","<b>"+q+"</b> (остаток суммы "+f0(amt-pos)+" ₽)"),card("Позиция, ₽",f0(pos)+" ₽"),
     card("Цена стопа","<b>"+nf2.format(s)+" ₽</b>"),card("Стоп: изменение цены от входа",'<span class="neg"><b>'+sg((s-e)/e*100,true)+"%</b></span>"),
-    card("Убыток по стопу, чистыми",'<span class="neg">−'+f0(lossNet)+" ₽</span> ("+nf2.format(lossNet/pos*100)+"% суммы)")];
+    card("Убыток по стопу",'<span class="neg">−'+f0(lossNet)+" ₽</span> ("+nf2.format(lossNet/pos*100)+"% суммы)")];
   if(t!==null){
     h.push(card("Цена тейка","<b>"+nf2.format(t)+" ₽</b>"));
     h.push(card("Тейк: изменение цены от входа",'<span class="pos"><b>'+sg((t-e)/e*100,true)+"%</b></span>"));
-    h.push(card("Прибыль на тейке, чистыми",'<span class="pos">+'+f0(prof)+" ₽</span> ("+nf2.format(prof/pos*100)+"% суммы)"));
-    h.push(card("Соотношение / безубыточный винрейт","1 : "+nf2.format(prof/lossNet)+" / "+nf2.format(lossNet/(lossNet+prof)*100)+"%"));
+    h.push(card("Прибыль на тейке",'<span class="pos">+'+f0(prof)+" ₽</span> ("+nf2.format(prof/pos*100)+"% суммы)"));
+    h.push(card("Соотношение риск / прибыль","1 : "+nf2.format(prof/lossNet)));
   }
   out.innerHTML=h.join("");
-  var w=[];var limit=S.cap*P.lim/100;if(lossNet>limit)w.push("убыток по стопу больше дневного лимита ("+f0(limit)+" ₽)");if(S.cap>0&&pos>P.lev*S.cap)w.push("позиция больше плеча ×"+P.lev+" от капитала ("+f0(P.lev*S.cap)+" ₽)");
+  var w=[];
   hint.textContent="Цены округлены до копеек в сторону меньшего убытка, суммы пересчитаны от округлённых цен."+(t===null?" Для тейка задай желаемую прибыль в % или соотношение 1 : N.":"")+(w.length?" Внимание: "+w.join("; ")+".":"");
   spLast={side:side,e:e,s:s,t:t,q:q};
 }
 
 function calcPos(){
-  var P=state.params,S=factStats(),out=document.getElementById("kOut"),hint=document.getElementById("kHint");
-  var side=document.getElementById("kSide").value,e=tVal("kEntry"),st=tVal("kStop"),tg=tVal("kTarget"),qIn=tVal("kQty"),rk=tVal("kRisk"),capIn=tVal("kCap"),levIn=tVal("kLev"),cIn=tVal("kComm"),wIn=tVal("kWin");
-  var cap=capIn>0?capIn:S.cap,lev=levIn>0?levIn:P.lev,c=(cIn!==null&&cIn>=0?cIn:P.comm)/100,dir=side==="L"?1:-1;
-  document.getElementById("kCap").placeholder=f0(S.cap);document.getElementById("kLev").placeholder=String(P.lev);document.getElementById("kComm").placeholder=String(P.comm).replace(".",",");
-  var limit=cap*P.lim/100,today=defTradeDate(),fd=F(today),lost=fd!==undefined&&fd<0?-fd:0,remain=Math.max(0,limit-lost);
+  var S=factStats(),out=document.getElementById("kOut"),hint=document.getElementById("kHint");
+  var side=document.getElementById("kSide").value,e=tVal("kEntry"),st=tVal("kStop"),tg=tVal("kTarget"),amtIn=tVal("kAmt"),lotIn=tVal("kLot"),qIn=tVal("kQty");
+  document.getElementById("kAmt").placeholder=f0(S.cap);
   function card(k,v){return '<div><span>'+k+'</span><span class="num">'+v+'</span></div>'}
-  if(!e||!st){out.innerHTML=card("Капитал",f0(cap)+" ₽")+card("Лимит убытка в день",f0(limit)+" ₽ ("+P.lim+"%)")+card("Остаток лимита ("+dshow(today)+")",f0(remain)+" ₽");return}
-  if(e<=0||st<=0||(side==="L"&&st>=e)||(side==="S"&&st<=e)){out.innerHTML="";hint.textContent=side==="L"?"Для лонга стоп должен быть ниже входа.":"Для шорта стоп должен быть выше входа.";return}
-  if(tg!==null&&((side==="L"&&tg<=e)||(side==="S"&&tg>=e))){out.innerHTML="";hint.textContent=side==="L"?"Для лонга цена продажи должна быть выше входа.":"Для шорта цена продажи должна быть ниже входа.";return}
-  var distS=Math.abs(e-st),lossPS=distS+c*(e+st);
-  var qRisk=rk!==null&&rk>0?Math.floor(cap*rk/100/lossPS):null,qRem=Math.floor(remain/lossPS),qLev=Math.floor(lev*cap/e);
-  var rec=Math.max(0,Math.min(qRem,qLev,qRisk===null?Infinity:qRisk));
-  var q=qIn>0?qIn:rec,why=q===qLev?"плечом":q===qRem?"остатком дневного лимита":"риском на сделку";
-  var warn=[];if(qIn>0){if(qIn>qRem)warn.push("превышает остаток дневного лимита ("+qRem+" шт.)");if(qIn>qLev)warn.push("превышает плечо ×"+lev+" ("+qLev+" шт.)");if(qRisk!==null&&qIn>qRisk)warn.push("превышает риск на сделку ("+qRisk+" шт.)")}
-  var pos=q*e,lossNet=q*lossPS;
-  var h=[card("Количество, шт.","<b>"+q+"</b>"+(qIn>0?" (твоё)":" (подобрано)")),card("Лимиты по количеству: риск / дневной лимит / плечо",(qRisk===null?"—":qRisk)+" / "+qRem+" / "+qLev+" шт."),card("Позиция, ₽",f0(pos)+" ("+nf2.format(cap>0?pos/cap:0)+"× капитала)"),card("Убыток по стопу, чистыми",'<span class="neg">−'+f0(lossNet)+" ₽</span> ("+nf2.format(cap>0?lossNet/cap*100:0)+"%)"),card("Стоп "+nf2.format(st)+" ₽: изменение цены от входа",'<span class="neg"><b>'+sg((st-e)/e*100,true)+"%</b></span>"),card("Убыток чистыми на сумму позиции",'<span class="neg">−'+nf2.format(lossNet/pos*100)+"% (с комиссией)</span>")];
-  var prof=null;
-  if(tg!==null){
-    var distT=Math.abs(tg-e),profPS=distT-c*(e+tg);prof=q*profPS;
-    h.push(card("Прибыль на цели, чистыми",'<span class="pos">+'+f0(prof)+" ₽</span> ("+nf2.format(cap>0?prof/cap*100:0)+"%)"));
-    h.push(card("Продажа по "+nf2.format(tg)+" ₽: изменение цены от входа",'<span class="pos"><b>'+sg((tg-e)/e*100,true)+"%</b></span>"));
-    h.push(card("Чистыми на сумму позиции",sg(prof/pos*100,true)+"% (после комиссии)"));
-    if(prof>0&&lossNet>0){
-      var rr=prof/lossNet,be=lossNet/(lossNet+prof);
-      h.push(card("Реальное соотношение (с комиссией)","1 : "+nf2.format(rr)));
-      h.push(card("Безубыточный винрейт","<b>"+nf2.format(be*100)+"%</b>"));
-      var cl=state.trades.filter(isClosed),jw=cl.length?cl.filter(function(t){return tNet(t)>0}).length/cl.length:null;
-      var w=wIn!==null?wIn/100:jw,wsrc=wIn!==null?"твой":"из журнала";
-      if(w!==null){var ev=w*prof-(1-w)*lossNet;h.push(card("Матожидание при винрейте "+nf2.format(w*100)+"% ("+wsrc+")",'<span class="'+cls(ev)+'">'+sg(ev)+" ₽</span> на сделку ("+nf2.format(cap>0?ev/cap*100:0)+"%)"));h.push(card("За 10 таких сделок",'<span class="'+cls(ev)+'">'+sg(ev*10)+" ₽</span>"))}
-      var dt=cap*P.g/100;h.push(card("Прибыльных сделок до цели дня ("+nf2.format(P.g)+"%)",Math.ceil(dt/prof)+" шт."));
-      h.push(card("Подряд стопов до лимита дня",lossNet>0?Math.floor(limit/lossNet)+" шт.":"—"));
-    }else if(prof<=0){h.push(card("Цель","не покрывает комиссию"))}
+  out.innerHTML="";
+  if(!e||e<=0)return;
+  var amt=amtIn>0?amtIn:S.cap,lot=lotIn>0?lotIn:1;
+  var qty=qIn>0?qIn:Math.floor(amt/(e*lot))*lot;
+  if(qty<=0){hint.textContent="На эту сумму не хватает даже одного лота.";return}
+  var pos=qty*e,h=[card("Куплено","<b>"+qty+"</b> шт."+(lot>1?" ("+nf2.format(qty/lot).replace(/,00$/,"")+" лот.)":"")),card("Сумма позиции",f0(pos)+" ₽")];
+  var err="";
+  if(st!==null){
+    if((side==="L"&&st>=e)||(side==="S"&&st<=e)||st<=0)err=side==="L"?"Для лонга стоп должен быть ниже входа.":"Для шорта стоп должен быть выше входа.";
+    else{var loss=qty*Math.abs(e-st);h.push(card("Стоп "+nf2.format(st)+" ₽",'<span class="neg"><b>−'+nf2.format(Math.abs(e-st)/e*100)+"%</b></span>"));h.push(card("Убыток по стопу",'<span class="neg">−'+f0(loss)+" ₽</span>"))}
   }
+  if(tg!==null&&!err){
+    if((side==="L"&&tg<=e)||(side==="S"&&tg>=e))err=side==="L"?"Для лонга цена продажи должна быть выше входа.":"Для шорта цена продажи должна быть ниже входа.";
+    else{var prof=qty*Math.abs(tg-e);h.push(card("Тейк "+nf2.format(tg)+" ₽",'<span class="pos"><b>+'+nf2.format(Math.abs(tg-e)/e*100)+"%</b></span>"));h.push(card("Прибыль на тейке",'<span class="pos">+'+f0(prof)+" ₽</span>"));
+      if(st!==null)h.push(card("Соотношение риск / прибыль","1 : "+nf2.format(prof/(qty*Math.abs(e-st)))))}
+  }
+  hint.textContent=err||"Без комиссий и плеча: чистая арифметика цены.";
+  if(err){out.innerHTML=card("Куплено","<b>"+qty+"</b> шт.");return}
   out.innerHTML=h.join("");
-  hint.textContent=(qIn>0?"Количество задано тобой.":"Количество подобрано и ограничено "+why+".")+" Остаток дневного лимита на "+dshow(today)+": "+f0(remain)+" ₽ из "+f0(limit)+" ₽."+(warn.length?" Внимание: твоё количество "+warn.join("; ")+".":"")+(q===0?" Брать позицию нельзя: лимит исчерпан или стоп слишком широкий.":"");
 }
 
 function sim(base,g,n,months,share,cap,sy,sm){
@@ -902,7 +882,7 @@ document.addEventListener("click",function(e){
   if(e.target.id==="bkShow"){document.getElementById("bk").value=JSON.stringify(state);document.getElementById("bkMsg").textContent="Скопируй текст выше"}
   if(e.target.id==="bkLoad"){try{var o=JSON.parse(document.getElementById("bk").value);if(!o||typeof o!=="object")throw 0;state={facts:{},wd:{},trades:[],params:defP()};applyLoaded(o);selMonth=null;render();schedSave();document.getElementById("bkMsg").textContent="Загружено"}catch(err){document.getElementById("bkMsg").textContent="Не удалось прочитать текст"}}
 });
-document.addEventListener("input",function(e){if(/^sp(Side|Entry|Amt|Loss|Prof|RR)$/.test(e.target.id))calcSp();if(/^k(Side|Entry|Stop|Target|Qty|Risk|Cap|Lev|Comm|Win)$/.test(e.target.id))calcPos()});
+document.addEventListener("input",function(e){if(/^sp(Side|Entry|Amt|Loss|Prof|RR)$/.test(e.target.id))calcSp();if(/^k(Side|Entry|Stop|Target|Amt|Lot|Qty)$/.test(e.target.id))calcPos()});
 document.addEventListener("change",function(e){if(e.target.id==="kSide")calcPos();if(e.target.id==="spSide")calcSp()});
 document.addEventListener("click",function(e){
   var el=e.target;
